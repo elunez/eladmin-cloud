@@ -15,11 +15,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/elunez/eladmin-mp.git",
+    "url": "https://github.com/elunez/eladmin-cloud.git",
     "directory": "eladmin-web"
   },
   "bugs": {
-    "url": "https://github.com/elunez/eladmin-mp/issues"
+    "url": "https://github.com/elunez/eladmin-cloud/issues"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
