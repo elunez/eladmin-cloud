@@ -195,7 +195,7 @@ public class JwtTokenHelper {
      * 全局在线会话 Redis 键空间前缀
      */
     public String sessionKeyPrefix() {
-        return "online_session:v2:" + properties.getOnlineKey();
+        return "online_session:" + properties.getOnlineKey();
     }
 
     /**

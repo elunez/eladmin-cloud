@@ -27,8 +27,22 @@ class JwtTokenHelperTest {
         assertEquals(1L, helper.getUserId(claims));
         String sessionId = helper.getSessionId(token);
         assertNotNull(sessionId);
+        assertEquals("online_session:online_token:" + sessionId, helper.sessionKey(sessionId));
         assertEquals(helper.sessionKey(sessionId), helper.loginKey(token));
         assertEquals(token, helper.extractBearerToken("Bearer " + token));
+    }
+
+    @Test
+    void shouldUseConfiguredOnlineKeyForLoginAndUserScans() {
+        JwtProperties properties = new JwtProperties();
+        properties.setBase64Secret(Base64.getEncoder().encodeToString(new byte[64]));
+        properties.setOnlineKey("custom:");
+        JwtTokenHelper helper = new JwtTokenHelper(properties);
+        String token = helper.createToken(1L, "admin");
+
+        assertEquals("online_session:custom:", helper.sessionKeyPrefix());
+        assertEquals("online_session:custom:" + helper.getSessionId(token), helper.loginKey(token));
+        assertTrue(helper.loginKey(token).startsWith(helper.sessionKeyPrefix("admin")));
     }
 
     @Test
