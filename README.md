@@ -1,74 +1,118 @@
 # ELADMIN Cloud
 
-基于 `eladmin-mp`（`develop` 分支，JDK 17 + Spring Boot 4.1.4 + Jackson 3 + MyBatis-Plus 3.5.19）演进的微服务后台管理脚手架，集成 Spring Cloud `2025.1.2`（Gateway WebFlux + LoadBalancer）、Spring Cloud Alibaba `2025.1.0.0`（Nacos）、Spring 7 原生 `@HttpExchange + RestClient`、纯 S3/MinIO 对象存储与 Knife4j `5.0.0` 聚合文档。
+[English](README.en.md) | 简体中文 · [后端开发](eladmin-cloud/README.md) · [前端开发](eladmin-web/README.md)
+
+ELADMIN Cloud 是一套基于 Spring Cloud 和 Vue 3 的微服务后台管理脚手架，提供用户与权限管理、系统监控、文件存储、定时任务和代码生成等功能。
+
+网关、认证服务和系统服务提供基础管理功能。文件存储、定时任务和代码生成服务可按需启动。
+
+## 技术栈
+
+| 模块 | 技术 |
+| --- | --- |
+| 后端 | JDK 17、Spring Boot 4.1.4、MyBatis-Plus 3.5.19、Jackson 3 |
+| 微服务 | Spring Cloud 2025.1.2、Spring Cloud Alibaba 2025.1.0.0、Nacos |
+| 网关与服务调用 | Spring Cloud Gateway WebFlux、LoadBalancer、Spring 7 `@HttpExchange` 与 `RestClient` |
+| 数据与存储 | MySQL 8、Redis、S3 / MinIO |
+| 前端 | Vue 3、Vite、Element Plus、Pinia |
+| 接口文档 | Knife4j 5.0.0 |
 
 ## 目录结构
 
 ```text
 eladmin-cloud/
-├── eladmin-cloud/          # 后端 Maven 根工程（BOM + common + api + gateway + auth + modules）
-├── eladmin-web/            # Vue 3 + Vite + Element Plus 前端
-├── docker/                 # docker-compose.yml（MySQL / Redis / Nacos / MinIO）与 Nginx 示例
-└── sql/                    # eladmin-cloud.sql、quartz.sql 与 Nacos 配置模板
+├── eladmin-cloud/    # 后端 Maven 多模块工程
+├── eladmin-web/      # 前端管理系统
+├── docker/           # Docker Compose 和 Nginx 配置示例
+└── sql/              # 数据库初始化脚本、升级脚本和 Nacos 配置模板
 ```
-
-## 服务端口与路由规范
-
-Nginx / Vite 开发代理仅需代理单条 `/api/` 规则（含 WebSocket Upgrade），网关匹配 `/api/{service}/**` 后自动 `StripPrefix=1` 转发至对应微服务：
-
-| 服务名 | 默认端口 | 网关对外前缀 | 下游 Controller 前缀 | 职责 |
-| :--- | :---: | :--- | :--- | :--- |
-| `eladmin-gateway` | `8000` | `/api/**` | — | 统一路由、CORS、JWT/在线会话校验与透传、内部路径屏蔽、Knife4j 聚合 |
-| `eladmin-auth` | `8010` | `/api/auth/**` | `/auth/**` | 登录授权、验证码、JWT 签发续期、登出、登录风控、WS 票据（无数据库） |
-| `eladmin-system` | `8020` | `/api/system/**` | `/system/**` | 组织权限、字典、参数、公告、日志、在线用户、监控、Redis Pub/Sub WebSocket、Nacos 邮件 |
-| `eladmin-storage` | `8030` | `/api/storage/**` | `/storage/**` | 纯 S3 / MinIO 对象存储（公开/私有双桶、头像与图片上传、流式与预签名下载） |
-| `eladmin-quartz` | `8040` | `/api/quartz/**` | `/quartz/**` | 分布式定时任务（支持 `dev,quartz` JDBC 集群与跨服务内部回调） |
-| `eladmin-gen` | `8050` | `/api/gen/**` | `/gen/**` | 代码生成（预览与 ZIP 下载，模板默认生成微服务路由规范） |
-
-节点监控使用通用的 `/internal/monitor/node`，其余内部服务间调用使用 `/{service}/internal/**`，网关屏蔽外部访问，服务侧通过 `@InnerAuth` 常量时间校验 `X-Internal-Token` 共享密钥头。
 
 ## 快速启动
 
-1. **启动基础设施**（或连接已有 MySQL 8 / Redis / Nacos / MinIO）：
-   ```bash
-   cd docker && docker compose up -d
-   ```
-   若使用已有 MySQL，直接导入 `sql/eladmin-cloud.sql`（自动创建并初始化 `eladmin-cloud` 库）及可选的 `sql/quartz.sql`。
+本地开发需要 JDK 17、Maven、Node.js 20+ 和 npm 10+。以下命令均从仓库根目录执行。
 
-2. **导入 Nacos 配置**（必做，Redis / MySQL / JWT / 邮件 / S3 均统一托管于 Nacos）：
-   在 Nacos 控制台默认命名空间 `public`、分组 `DEFAULT_GROUP` 下导入 `sql/nacos/` 中的 5 份 YAML 配置：
-   - `eladmin-common.yml`（共享 Redis、JWT、内部鉴权、服务调用超时与监控脱敏）
-   - `eladmin-datasource.yml`（共享 MySQL / Druid 与 MyBatis-Plus，供 `system`/`storage`/`quartz`/`gen` 加载）
-   - `eladmin-auth.yml`（登录风控、图形验证码与 RSA 私钥配置）
-   - `eladmin-system.yml`（邮件 SMTP、验证码有效期与 RSA 私钥）
-   - `eladmin-storage.yml`（S3 / MinIO 对象存储配置）
+### 1. 启动基础服务
 
-   也可以直接导入同目录的 `eladmin-cloud-nacos-import.zip`。升级时按环境合并配置，保留实际数据库、Redis、邮件和对象存储参数，移除共享配置中的 `rsa.private_key` 和开发密钥。
+使用 Docker Compose 启动 MySQL、Redis、Nacos 和 MinIO。
 
-   若 Nacos 开启了服务端鉴权（如 Nacos 3.3+ 默认开启），启动微服务时需配置环境变量 `NACOS_USERNAME` 与 `NACOS_PASSWORD`（或在本地开发环境将 Nacos 的 `nacos.core.auth.enabled` 设为 `false`）。
+```bash
+docker compose -f docker/docker-compose.yml up -d
+```
 
-3. **启动后端服务**：
-   - 最小核心集：`eladmin-gateway` + `eladmin-auth` + `eladmin-system`
-   - 按需启动：`eladmin-storage`（文件与头像上传）、`eladmin-quartz`、`eladmin-gen`
-   - 聚合接口文档：`http://localhost:8000/doc.html`
+使用空数据卷首次启动时，MySQL 会自动初始化业务表和 Quartz 表。自行部署 MySQL 时，执行 [eladmin-cloud.sql](sql/eladmin-cloud.sql) 创建并初始化新库。如需启用 Quartz 集群调度，再执行 [quartz.sql](sql/quartz.sql)。
 
-4. **启动前端**：
-   ```bash
-   cd eladmin-web
-   npm install
-   npm run dev
-   ```
-   默认登录账号：`admin` / `123456`。
+> **已有数据库请勿重复执行初始化脚本**，脚本会删除并重建相关表。升级前请备份数据，并按需执行 [增量脚本](sql/upgrade/)。
 
-## 部署与升级
+### 2. 导入 Nacos 配置
 
-- 默认 `dev` 配置仅供本机开发。正式部署显式设置 `SPRING_PROFILES_ACTIVE=prod`，Quartz 集群使用 `prod,quartz`。新模板默认关闭 Bearer Token 直连下游，仅本地调试时可开启 `eladmin.security.allow-direct-token`。
-- 全部服务使用相同的 `JWT_BASE64_SECRET` 和 `INTERNAL_AUTH_SECRET`。前者为至少 64 个随机字节的单行 Base64，后者为至少 32 个字符的高熵随机字符串。仅 Auth 与 System 需要 `RSA_PRIVATE_KEY`，前端构建时设置匹配的 `VUE_APP_RSA_PUBLIC_KEY`。沿用现有单行 Base64 格式，私钥不要写入前端。切换 JWT 密钥会使旧令牌失效。
-- Nginx 与 Gateway 同机时，按 `docker/nginx/eladmin-cloud.conf` 覆盖来源头，网关设置 `GATEWAY_TRUST_FORWARD_HEADERS=true` 和 `GATEWAY_TRUSTED_PROXIES=127.0.0.1`。跨机时填写真实代理出口 IP，多个地址以逗号分隔。仅对可信代理开放网关端口。直接访问网关时保留默认关闭状态。
-- 先升级下游，再升级网关。普通 ASCII 用户名沿用 `X-Username`，其他用户名使用 `X-Username-Encoded`。单点登录保留现有在线会话键，增加按用户 ID 管理的 `online_index:` 索引。新旧 Auth 实例请勿混跑。原子会话写入适用于本项目的单机和 Sentinel Redis，多键脚本不适用于跨槽的 Redis Cluster。
-- 本次登录会话修复先升级全部 System，再升级 Auth。System 在读取密码前获取账号授权版本，Auth 在写入会话的 Lua 脚本中核对版本。二者须使用同一 Redis 库。无需修改数据库或清空既有会话。
-- 自助改密或批量重置返回 HTTP 503 且提示“密码已更新”时，数据库已提交，部分缓存或会话可能仍然有效。请检查日志中对应的用户 ID，待 Redis 恢复后核实缓存清理和账号下线情况。若未收到批量重置生成的密码，需重新执行重置。
-- 内部 HTTP 调用的连接和读取超时由 `eladmin.services.connect-timeout-ms` 和 `eladmin.services.read-timeout-ms` 指定，默认 3000 和 15000 毫秒。
-- 新库使用 `sql/quartz.sql`。已有 Quartz 库先停止调度节点，备份后在目标库执行 `sql/upgrade/20261225_统一Quartz集群表名大小写.sql`，确认表名与 `QRTZ_` 前缀一致后再启动。初始化脚本包含删表语句，不可用于升级。
-- 验证跨服务定时任务时，在任务管理中使用 Bean 名称 `remoteServiceTask`、方法 `pingSystem`，参数留空。此任务只调用固定的 System 内部端点。新增回调需在 `QuartzTasksConfig` 注册，任务参数不能指定任意服务地址。
-- 生成器默认使用 `eladmin-modules/eladmin-system` 和 `vip.eladmin.system`，生成接口走 `/api/system/`。添加自定义业务模块时，确保模块名最后一级去掉 `eladmin-` 后与路由前缀一致，并配置对应网关路由、组件和 Mapper 扫描范围。
+打开 [Nacos 控制台](http://localhost:8848/nacos/)，在默认命名空间 `public` 下导入[配置压缩包](sql/nacos/eladmin-cloud-nacos-import.zip)。也可以根据 [sql/nacos/](sql/nacos/) 中的模板逐项创建配置，分组统一使用 `DEFAULT_GROUP`，Data ID 与文件名一致。
+
+| 配置文件 | 主要内容 |
+| --- | --- |
+| `eladmin-common.yml` | Redis、JWT、内部鉴权、服务调用超时、监控脱敏 |
+| `eladmin-datasource.yml` | MySQL、Druid、MyBatis-Plus |
+| `eladmin-auth.yml` | 登录风控、图形验证码、RSA 私钥 |
+| `eladmin-system.yml` | 邮件服务、验证码有效期、RSA 私钥 |
+| `eladmin-storage.yml` | S3 / MinIO 连接和存储桶配置 |
+
+后端默认连接 `127.0.0.1:8848`。使用其他地址时设置 `NACOS_SERVER_ADDR`。如果 Nacos 已开启鉴权，还需设置 `NACOS_USERNAME` 和 `NACOS_PASSWORD`。
+
+### 3. 启动后端
+
+将 [eladmin-cloud/pom.xml](eladmin-cloud/pom.xml) 作为 Maven 工程导入 IDE，依次运行 `EladminSystemApplication`、`EladminAuthApplication` 和 `EladminGatewayApplication`。启动完成后，可访问 [Knife4j 接口文档](http://localhost:8000/doc.html)。
+
+### 4. 启动前端
+
+```bash
+cd eladmin-web
+npm install
+npm run dev
+```
+
+打开 [管理后台](http://localhost:8013/)，使用初始账号 `admin` 和密码 `123456` 登录。正式部署前请修改默认密码。
+
+## 服务与路由
+
+| 服务 | 默认端口 | 网关路径 | 主要功能 |
+| --- | ---: | --- | --- |
+| `eladmin-gateway` | 8000 | `/api/**` | 路由转发、跨域处理、JWT 校验、会话续期、接口文档聚合 |
+| `eladmin-auth` | 8010 | `/api/auth/**` | 登录、登出、验证码、登录风控、JWT 签发、WebSocket 票据 |
+| `eladmin-system` | 8020 | `/api/system/**` | 组织与权限、字典、参数、公告、日志、在线用户、监控、邮件和 WebSocket |
+| `eladmin-storage` | 8030 | `/api/storage/**` | 公开与私有存储桶、文件与头像上传、流式下载、预签名下载 |
+| `eladmin-quartz` | 8040 | `/api/quartz/**` | 定时任务、JDBC 集群调度、跨服务回调 |
+| `eladmin-gen` | 8050 | `/api/gen/**` | 代码生成、在线预览、ZIP 下载 |
+
+Nginx 和 Vite 只需将 `/api/` 转发到网关，并支持 WebSocket 升级。网关移除路径中的 `/api` 前缀，例如 `/api/auth/login` 会转发到认证服务的 `/auth/login`。
+
+用户名仅包含可见 ASCII 字符时，网关通过 `X-Username` 传递。含中文、空格等字符的用户名经 Base64URL 编码后，通过 `X-Username-Encoded` 传递。
+
+### 服务间调用
+
+节点监控使用 `/internal/monitor/node`，其他内部接口使用 `/{service}/internal/**`。网关禁止外部访问这些路径，服务端通过 `@InnerAuth` 校验 `X-Internal-Token`。
+
+内部 HTTP 调用的连接超时和读取超时分别由 `eladmin.services.connect-timeout-ms` 和 `eladmin.services.read-timeout-ms` 配置，默认值为 3000 毫秒和 15000 毫秒。
+
+## 部署与维护
+
+### 环境与密钥
+
+- 默认的 `dev` 配置仅供本地开发。生产环境设置 `SPRING_PROFILES_ACTIVE=prod`，启用 Quartz 集群时使用 `prod,quartz`。
+- 所有服务使用相同的 `JWT_BASE64_SECRET` 和 `INTERNAL_AUTH_SECRET`。前者使用至少 64 个随机字节的单行 Base64 编码，后者使用至少 32 个字符的高熵随机字符串。更换 JWT 密钥会使已签发的令牌失效。
+- 仅认证服务和系统服务需要 `RSA_PRIVATE_KEY`。前端构建时通过 `VUE_APP_RSA_PUBLIC_KEY` 配置配套公钥。密钥使用单行 Base64 格式，私钥仅保存在服务端。
+- 升级时按环境合并 Nacos 配置，保留实际的数据库、Redis、邮件和对象存储参数，移除共享配置中的 `rsa.private_key` 和开发密钥。
+
+### 网关与会话
+
+- 生产环境统一通过网关访问后端。仅在本地调试时开启 `eladmin.security.allow-direct-token`，允许使用 Bearer Token 直连下游服务。
+- 使用 Nginx 时，参考 [Nginx 配置示例](docker/nginx/eladmin-cloud.conf) 覆盖客户端来源头，仅对可信代理开放网关端口。网关设置 `GATEWAY_TRUST_FORWARD_HEADERS=true`。直接访问网关时保持默认关闭状态。
+- `GATEWAY_TRUSTED_PROXIES` 填写可信代理的出口 IP，多个地址用逗号分隔。Nginx 与网关同机部署且通过本机回环地址转发时，填写 `127.0.0.1`。
+- 系统服务读取密码前获取账号授权版本，认证服务写入会话时通过 Redis Lua 脚本校验版本。网关、认证服务和系统服务须使用同一 Redis 库。脚本同时操作会话、用户索引等多个键，适用于单机和 Sentinel 模式，不支持跨槽的 Redis Cluster。
+- 升级时先更新全部系统服务实例，再更新认证服务，最后更新网关。避免同时运行新旧版本的认证服务。
+- 改密或批量重置返回 HTTP 503 且提示“密码已更新”时，数据库已提交，部分缓存或会话可能仍然有效。Redis 恢复后，按日志中的用户 ID 核实缓存和会话是否已清理。若未收到批量重置生成的密码，请重新执行重置。
+
+### 定时任务与代码生成
+
+- 本地调试 Quartz 集群时，为调度服务设置 `SPRING_PROFILES_ACTIVE=dev,quartz`。
+- 已有 Quartz 库需要统一表名大小写时，先停止调度节点并备份数据库，再执行 [Quartz 升级脚本](sql/upgrade/20261225_统一Quartz集群表名大小写.sql)，确认表名与 `tablePrefix` 的 `QRTZ_` 前缀一致后再启动。
+- 验证跨服务调度时，在任务管理中填写 Bean 名称 `remoteServiceTask`、方法名 `pingSystem`，参数留空。新增回调需在 `QuartzTasksConfig` 注册，任务参数不能指定任意服务地址。
+- 代码生成器默认使用目标模块 `eladmin-modules/eladmin-system` 和基础包名 `vip.eladmin.system`。生成器去掉模块名中的 `eladmin-` 前缀后生成接口路径，例如 `eladmin-system` 对应 `/api/system/`。新增业务模块时，请同步配置网关路由、组件扫描和 Mapper 扫描。
