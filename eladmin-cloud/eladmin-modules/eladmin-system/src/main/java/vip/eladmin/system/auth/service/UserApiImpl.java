@@ -2,6 +2,7 @@ package vip.eladmin.system.auth.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import vip.eladmin.api.system.dto.AuthUserDetailDto;
 import vip.eladmin.common.api.UserApi;
 import vip.eladmin.common.constant.ElConstant;
 import vip.eladmin.common.model.LoginUser;
@@ -10,12 +11,9 @@ import vip.eladmin.common.utils.StringUtils;
 import vip.eladmin.system.model.entity.Dept;
 import vip.eladmin.system.model.entity.Role;
 import vip.eladmin.system.model.entity.User;
-import vip.eladmin.system.model.resp.AuthorityDto;
-import vip.eladmin.system.service.RoleService;
 import vip.eladmin.system.service.UserService;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -26,57 +24,21 @@ import java.util.Set;
 public class UserApiImpl implements UserApi {
 
     private final UserService userService;
-    private final RoleService roleService;
     private final UserContextCache userContextCache;
 
     @Override
     public LoginUser getByUsername(String username) {
-        String normalizedRequest = UserContextCache.normalizeUsernameKey(username);
-        if (normalizedRequest == null) {
-            return null;
-        }
         LoginUser cached = userContextCache.get(username);
         if (cached != null) {
             return cached;
         }
-        User user = userService.getLoginData(username);
-        if (user == null || !normalizedRequest.equals(UserContextCache.normalizeUsernameKey(user.getUsername()))) {
+        AuthUserDetailDto detail = userService.getLoginData(username);
+        if (detail == null || detail.getAuthorizationRevision() != userContextCache.authorizationRevision(detail.getId())) {
             return null;
         }
-        long revision = userContextCache.authorizationRevision(user.getId());
-        Set<String> roles = new LinkedHashSet<>();
-        Set<String> permissions = new LinkedHashSet<>();
-        if (Boolean.TRUE.equals(user.getEnabled())) {
-            List<AuthorityDto> authorities = roleService.buildPermissions(user);
-            if (authorities != null) {
-                for (AuthorityDto dto : authorities) {
-                    if (dto == null || StringUtils.isBlank(dto.getAuthority())) {
-                        continue;
-                    }
-                    String auth = dto.getAuthority().trim();
-                    if (auth.startsWith(ElConstant.ROLE_PREFIX)) {
-                        roles.add(auth.substring(ElConstant.ROLE_PREFIX.length()));
-                    } else {
-                        permissions.add(auth);
-                    }
-                }
-            }
-        }
-        Dept dept = user.getDept();
-        LoginUser loginUser = LoginUser.builder()
-                .userId(user.getId())
-                .username(user.getUsername())
-                .nickName(user.getNickName())
-                .deptId(user.getDeptId())
-                .deptName(dept == null ? null : dept.getName())
-                .enabled(user.getEnabled())
-                .isAdmin(roles.contains(ElConstant.SUPER_ADMIN_ROLE))
-                .authorizationRevision(revision)
-                .roles(roles)
-                .permissions(permissions)
-                .build();
-        if (Boolean.TRUE.equals(user.getEnabled())) {
-            userContextCache.put(user.getUsername(), loginUser);
+        LoginUser loginUser = detail.toLoginUser();
+        if (Boolean.TRUE.equals(loginUser.getEnabled())) {
+            userContextCache.put(loginUser.getUsername(), loginUser);
         }
         return loginUser;
     }

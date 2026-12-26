@@ -136,14 +136,11 @@ public class AuthController {
             }
 
             username = userDetail.getUsername();
-            loginSecurityService.clearLoginFailure(username, sourceIp);
-
-            // 同步写入共享 LoginUser 缓存，供下游微服务零 DB 鉴权
-            userContextCache.put(username, userDetail.toLoginUser());
-
             String token = jwtTokenHelper.createToken(userDetail.getId(), username);
             boolean singleLogin = configApi.getBoolean(SysConfigKeys.ACCOUNT_SINGLE_LOGIN, loginProperties.isSingleLogin());
             authSessionService.saveSession(userDetail, token, request, singleLogin);
+            // 仅对通过会话版本校验的登录写入共享上下文。
+            userContextCache.put(username, userDetail.toLoginUser());
             reportLoginLog(username, true, "登录成功", requestIp, browser, os);
 
             Map<String, Object> authInfo = new HashMap<>(2);

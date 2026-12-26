@@ -49,7 +49,7 @@ class UserAvatarTest {
         user.setPassword("old-value");
         when(users.lockAvatarForUpdate(7L)).thenReturn(user);
         service = new UserServiceImpl(users, null, null, null, null, null, null, provider, null, cache,
-                null, null, new TransactionTemplate(new LocalTransactionManager()), mock(ConfigApi.class));
+                null, null, new TransactionTemplate(new LocalTransactionManager()), mock(ConfigApi.class), null);
     }
 
     @AfterEach

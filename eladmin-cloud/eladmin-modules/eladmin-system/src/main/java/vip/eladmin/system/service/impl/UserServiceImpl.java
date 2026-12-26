@@ -21,6 +21,9 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import vip.eladmin.api.system.dto.AuthUserDetailDto;
+import vip.eladmin.common.constant.ElConstant;
 import vip.eladmin.common.api.ConfigApi;
 import vip.eladmin.common.api.StorageApi;
 import vip.eladmin.common.constant.SysConfigKeys;
@@ -32,6 +35,7 @@ import vip.eladmin.system.model.entity.Dept;
 import vip.eladmin.system.model.entity.Job;
 import vip.eladmin.system.model.entity.Role;
 import vip.eladmin.system.model.entity.User;
+import vip.eladmin.system.model.resp.AuthorityDto;
 import vip.eladmin.system.model.resp.PasswordResetResult;
 import vip.eladmin.system.model.resp.UserExportVo;
 import vip.eladmin.system.model.resp.UserImportResultVo;
@@ -45,6 +49,7 @@ import vip.eladmin.system.mapper.UserMapper;
 import vip.eladmin.system.mapper.UserRoleMapper;
 import vip.eladmin.system.service.AuthorizationService;
 import vip.eladmin.system.service.DataScopePermissions;
+import vip.eladmin.system.service.RoleService;
 import vip.eladmin.system.service.UserService;
 import vip.eladmin.common.constant.CacheKey;
 import vip.eladmin.common.utils.ExcelUtil;
@@ -110,6 +115,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
     private final ConfigApi configApi;
+    private final RoleService roleService;
 
     /**
      * 按条件分页查询用户（数据权限过滤由 {@link UserMapper} 上的 {@code @DataScope} 拦截器自动注入）
@@ -376,45 +382,97 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         return userMapper.findByUsername(userName);
     }
 
-    /**
-     * 按用户名加载登录认证所需用户数据
-     *
-     * @param userName 用户名
-     * @return 用户对象
-     */
     @Override
-    public User getLoginData(String userName) {
-        return userMapper.findByUsername(userName);
+    public AuthUserDetailDto getLoginData(String username) {
+        String normalized = UserContextCache.normalizeUsernameKey(username);
+        if (normalized == null) {
+            return null;
+        }
+        String name = username.trim();
+        User account = userMapper.findBasicByUsername(name);
+        if (account == null || account.getId() == null
+                || !normalized.equals(UserContextCache.normalizeUsernameKey(account.getUsername()))) {
+            return null;
+        }
+        // 必须先读版本再读密码。若期间改密，Auth 写入会话时会拒绝旧版本。
+        long revision = userCacheManager.authorizationRevision(account.getId());
+        User user = userMapper.findByUsername(name);
+        if (user == null || !account.getId().equals(user.getId())
+                || !normalized.equals(UserContextCache.normalizeUsernameKey(user.getUsername()))) {
+            return null;
+        }
+        Set<String> roles = new LinkedHashSet<>();
+        Set<String> permissions = new LinkedHashSet<>();
+        if (Boolean.TRUE.equals(user.getEnabled())) {
+            List<AuthorityDto> authorities = roleService.buildPermissions(user);
+            if (authorities != null) {
+                for (AuthorityDto dto : authorities) {
+                    if (dto == null || StringUtils.isBlank(dto.getAuthority())) {
+                        continue;
+                    }
+                    String auth = dto.getAuthority().trim();
+                    if (auth.startsWith(ElConstant.ROLE_PREFIX)) {
+                        roles.add(auth.substring(ElConstant.ROLE_PREFIX.length()));
+                    } else {
+                        permissions.add(auth);
+                    }
+                }
+            }
+        }
+        boolean superAdmin = roles.contains(ElConstant.SUPER_ADMIN_ROLE);
+        return AuthUserDetailDto.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickName(user.getNickName())
+                .gender(user.getGender())
+                .phone(user.getPhone())
+                .email(user.getEmail())
+                .avatarName(user.getAvatarName())
+                .password(user.getPassword())
+                .enabled(user.getEnabled())
+                .deptId(user.getDeptId())
+                .deptName(user.getDept() == null ? null : user.getDept().getName())
+                .pwdResetTime(user.getPwdResetTime())
+                .superAdmin(superAdmin)
+                .authorizationRevision(revision)
+                .roles(roles)
+                .permissions(permissions)
+                .build();
     }
 
-    /**
-     * 更新指定用户密码，并在事务提交后推进授权版本、清理缓存并强制下线既有在线会话
-     *
-     * @param username 用户名
-     * @param pass     加密后的新密码
-     */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updatePass(String username, String pass) {
-        // 轻量查询账号 ID 与规范用户名，仅拉取标识字段
-        User basicUser = userMapper.findBasicByUsername(username);
-        Long userId = basicUser == null ? null : basicUser.getId();
-        String canonicalUsername = (basicUser != null && StringUtils.isNotBlank(basicUser.getUsername()))
-                ? basicUser.getUsername()
-                : username;
-        userMapper.updatePass(canonicalUsername, pass, new Date());
-        // 事务提交后再推进授权版本、清缓存并踢出在线会话，避免提交前并发读将旧密码回填到新版本
+    public void updatePass(User user, String pass) {
+        if (userMapper.updatePass(user, pass, new Date()) != 1) {
+            throw new BadRequestException("用户状态已变更，请刷新后重试");
+        }
+        invalidateAfterPasswordChange(Collections.singletonMap(user.getId(), user.getUsername()));
+    }
+
+    private void invalidateAfterPasswordChange(Map<Long, String> accounts) {
         UserContextCache.runAfterCommit(() -> {
-            if (userId != null) {
-                userCacheManager.advanceAuthorizationRevision(userId);
-                delCaches(userId, canonicalUsername);
-            } else {
-                flushCache(canonicalUsername);
+            // 密码已提交，单项失败不能阻止其他清理动作和同批账号下线。
+            boolean failed = false;
+            for (Map.Entry<Long, String> account : accounts.entrySet()) {
+                Long id = account.getKey();
+                String username = account.getValue();
+                List<Runnable> actions = Arrays.asList(
+                        () -> userCacheManager.advanceAuthorizationRevision(id),
+                        () -> userCacheManager.evict(username),
+                        () -> onlineUserService.kickOutForUsername(username),
+                        () -> redisUtils.del(CacheKey.USER_ID + id));
+                for (Runnable action : actions) {
+                    try {
+                        action.run();
+                    } catch (RuntimeException ex) {
+                        failed = true;
+                        log.error("密码已更新，清理登录状态失败，用户 ID={}", id, ex);
+                    }
+                }
             }
-            if (!Objects.equals(username, canonicalUsername)) {
-                flushCache(username);
+            if (failed) {
+                throw new BadRequestException(HttpStatus.SERVICE_UNAVAILABLE, "密码已更新，但登录状态清理不完整，请联系管理员");
             }
-            onlineUserService.kickOutForUsername(canonicalUsername);
         });
     }
 
@@ -444,22 +502,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             byte[] random = new byte[18];
             PASSWORD_RANDOM.nextBytes(random);
             String password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-            if (userMapper.resetPwd(user.getId(), passwordEncoder.encode(password), resetTime) != 1) {
+            if (userMapper.resetPwd(user, passwordEncoder.encode(password), resetTime) != 1) {
                 throw new BadRequestException("用户状态已变更，请刷新后重试");
             }
             resetSnapshots.put(user.getId(), user.getUsername());
             result.add(new PasswordResetResult(user.getUsername(), password));
         }
-        // 事务提交后再失效旧版本缓存与在线会话，避免并发回填旧密码或回滚导致状态偏离
-        UserContextCache.runAfterCommit(() -> {
-            for (Map.Entry<Long, String> entry : resetSnapshots.entrySet()) {
-                Long resetUserId = entry.getKey();
-                String resetUsername = entry.getValue();
-                userCacheManager.advanceAuthorizationRevision(resetUserId);
-                delCaches(resetUserId, resetUsername);
-                onlineUserService.kickOutForUsername(resetUsername);
-            }
-        });
+        invalidateAfterPasswordChange(resetSnapshots);
         return result;
     }
 

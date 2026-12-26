@@ -73,11 +73,12 @@ public class OnlineUserService {
         }
         String prefix = jwtTokenHelper.sessionKeyPrefix(username);
         String globalPrefix = jwtTokenHelper.sessionKeyPrefix();
-        for (String key : redisUtils.scan(prefix + "*")) {
-            if (key.startsWith(prefix)) {
-                redisUtils.del(key);
-                webSocketBroadcaster.closeSession(key.substring(globalPrefix.length()));
-            }
+        String[] keys = redisUtils.scan(prefix + "*", true).stream()
+                .filter(key -> key.startsWith(prefix))
+                .toArray(String[]::new);
+        redisUtils.del(keys);
+        for (String key : keys) {
+            webSocketBroadcaster.closeSession(key.substring(globalPrefix.length()));
         }
     }
 

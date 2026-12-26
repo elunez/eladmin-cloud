@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import vip.eladmin.api.system.client.SystemInternalClient;
 import vip.eladmin.api.system.dto.AuthUserDetailDto;
 import vip.eladmin.common.config.RedisConfiguration;
+import vip.eladmin.common.constant.CacheKey;
 import vip.eladmin.common.constant.SecurityConstants;
 import vip.eladmin.common.exception.BadRequestException;
 import vip.eladmin.common.model.LoginLogEvent;
@@ -45,14 +46,17 @@ public class AuthSessionService {
 
     private static final RedisSerializer<Object> SESSION_SERIALIZER = RedisConfiguration.createJsonRedisSerializer();
 
-    // KEYS 为账号索引、新会话、待移除的旧会话。索引在查询期间发生变化则重新读取，避免并发登录互相遗漏。
+    // 前三个键依次为账号索引、新会话和授权版本，成功后才删除本来源失败计数、锁定键和旧会话。
     private static final DefaultRedisScript<Long> SAVE_SESSION = new DefaultRedisScript<>("""
+            if (redis.call('GET', KEYS[3]) or '0') ~= ARGV[6] then
+                return -1
+            end
             if ARGV[1] == 'single' and (redis.call('GET', KEYS[1]) or '') ~= ARGV[2] then
                 return 0
             end
             redis.call('SET', KEYS[2], ARGV[3], 'PX', ARGV[4])
             redis.call('SET', KEYS[1], ARGV[5], 'PX', ARGV[4])
-            for i = 3, #KEYS do
+            for i = 4, #KEYS do
                 redis.call('DEL', KEYS[i])
             end
             return 1
@@ -82,30 +86,37 @@ public class AuthSessionService {
                 new Date()
         );
         OnlineSession session = new OnlineSession(onlineUser, jwtTokenHelper.tokenHash(token), user.getId());
-        storeSession(session, singleLogin);
+        storeSession(session, singleLogin, user.getAuthorizationRevision(), StringUtils.getRemoteIp(request));
     }
 
-    void storeSession(OnlineSession session, boolean singleLogin) {
+    void storeSession(OnlineSession session, boolean singleLogin, long revision, String sourceIp) {
         long validityMs = jwtTokenHelper.getProperties().getTokenValidityInSeconds();
         String sessionId = session.getUser().getSessionId();
         String newKey = jwtTokenHelper.sessionKey(sessionId);
         String index = "online_index:" + jwtTokenHelper.getProperties().getOnlineKey() + session.getUserId();
         String payload = new String(SESSION_SERIALIZER.serialize(session), StandardCharsets.UTF_8);
-        String prefix = jwtTokenHelper.sessionKeyPrefix(session.getUser().getUserName());
+        String username = session.getUser().getUserName();
+        String prefix = jwtTokenHelper.sessionKeyPrefix(username);
         for (int attempt = 0; attempt < 3; attempt++) {
             List<String> keys = new ArrayList<>();
             keys.add(index);
             keys.add(newKey);
+            keys.add(CacheKey.ROLE_AUTH_REVISION + session.getUserId());
+            keys.add(AuthLoginSecurityService.sourceFailKey(username, sourceIp));
+            keys.add(AuthLoginSecurityService.sourceLockKey(username, sourceIp));
             String previous = singleLogin ? stringRedisTemplate.opsForValue().get(index) : null;
-            if (singleLogin) {
-                keys.addAll(previousSessions(prefix, previous, newKey));
-            }
+            List<String> oldSessions = singleLogin ? previousSessions(prefix, previous, newKey) : Collections.emptyList();
+            keys.addAll(oldSessions);
             Long saved = stringRedisTemplate.execute(SAVE_SESSION, keys,
                     singleLogin ? "single" : "multi", previous == null ? "" : previous,
-                    payload, Long.toString(validityMs), singleLogin ? newKey : "multi:" + sessionId);
+                    payload, Long.toString(validityMs), singleLogin ? newKey : "multi:" + sessionId, Long.toString(revision));
+            // 只有在线索引竞争可以重试。凭据快照过期必须重新验密，不能用新版本重试。
+            if (Long.valueOf(-1).equals(saved)) {
+                throw new BadRequestException("账号信息已变更，请重新登录");
+            }
             if (Long.valueOf(1).equals(saved)) {
-                for (int i = 2; i < keys.size(); i++) {
-                    publishCloseWebSocket(keys.get(i).substring(jwtTokenHelper.sessionKeyPrefix().length()));
+                for (String key : oldSessions) {
+                    publishCloseWebSocket(key.substring(jwtTokenHelper.sessionKeyPrefix().length()));
                 }
                 return;
             }

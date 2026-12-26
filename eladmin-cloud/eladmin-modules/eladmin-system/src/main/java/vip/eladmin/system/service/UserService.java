@@ -17,6 +17,7 @@ package vip.eladmin.system.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.IService;
+import vip.eladmin.api.system.dto.AuthUserDetailDto;
 import vip.eladmin.system.model.entity.User;
 import vip.eladmin.system.model.resp.PasswordResetResult;
 import vip.eladmin.system.model.resp.UserImportResultVo;
@@ -77,19 +78,11 @@ public interface UserService extends IService<User> {
      */
     User findByName(String userName);
 
-    /**
-     * 根据用户名查询
-     * @param userName /
-     * @return /
-     */
-    User getLoginData(String userName);
+    /** 实时读取用户凭据和权限，结果只供内部认证使用，不得直接缓存或返回前端。 */
+    AuthUserDetailDto getLoginData(String userName);
 
-    /**
-     * 修改密码
-     * @param username 用户名
-     * @param encryptPassword 密码
-     */
-    void updatePass(String username, String encryptPassword);
+    /** 使用已验证的用户身份和旧密码哈希执行条件更新。 */
+    void updatePass(User user, String encryptPassword);
 
     /**
      * 修改头像

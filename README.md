@@ -66,6 +66,8 @@ Nginx / Vite 开发代理仅需代理单条 `/api/` 规则（含 WebSocket Upgra
 - 全部服务使用相同的 `JWT_BASE64_SECRET` 和 `INTERNAL_AUTH_SECRET`。前者为至少 64 个随机字节的单行 Base64，后者为至少 32 个字符的高熵随机字符串。仅 Auth 与 System 需要 `RSA_PRIVATE_KEY`，前端构建时设置匹配的 `VUE_APP_RSA_PUBLIC_KEY`。沿用现有单行 Base64 格式，私钥不要写入前端。切换 JWT 密钥会使旧令牌失效。
 - Nginx 与 Gateway 同机时，按 `docker/nginx/eladmin-cloud.conf` 覆盖来源头，网关设置 `GATEWAY_TRUST_FORWARD_HEADERS=true` 和 `GATEWAY_TRUSTED_PROXIES=127.0.0.1`。跨机时填写真实代理出口 IP，多个地址以逗号分隔。仅对可信代理开放网关端口。直接访问网关时保留默认关闭状态。
 - 先升级下游，再升级网关。普通 ASCII 用户名沿用 `X-Username`，其他用户名使用 `X-Username-Encoded`。单点登录保留现有在线会话键，增加按用户 ID 管理的 `online_index:` 索引。新旧 Auth 实例请勿混跑。原子会话写入适用于本项目的单机和 Sentinel Redis，多键脚本不适用于跨槽的 Redis Cluster。
+- 本次登录会话修复先升级全部 System，再升级 Auth。System 在读取密码前获取账号授权版本，Auth 在写入会话的 Lua 脚本中核对版本。二者须使用同一 Redis 库。无需修改数据库或清空既有会话。
+- 自助改密或批量重置返回 HTTP 503 且提示“密码已更新”时，数据库已提交，部分缓存或会话可能仍然有效。请检查日志中对应的用户 ID，待 Redis 恢复后核实缓存清理和账号下线情况。若未收到批量重置生成的密码，需重新执行重置。
 - 内部 HTTP 调用的连接和读取超时由 `eladmin.services.connect-timeout-ms` 和 `eladmin.services.read-timeout-ms` 指定，默认 3000 和 15000 毫秒。
 - 新库使用 `sql/quartz.sql`。已有 Quartz 库先停止调度节点，备份后在目标库执行 `sql/upgrade/20261225_统一Quartz集群表名大小写.sql`，确认表名与 `QRTZ_` 前缀一致后再启动。初始化脚本包含删表语句，不可用于升级。
 - 验证跨服务定时任务时，在任务管理中使用 Bean 名称 `remoteServiceTask`、方法 `pingSystem`，参数留空。此任务只调用固定的 System 内部端点。新增回调需在 `QuartzTasksConfig` 注册，任务参数不能指定任意服务地址。

@@ -95,7 +95,7 @@
         where u.username = #{username}
     </select>
 
-    <!-- 按用户名轻量查询账号标识（仅用于登录锁定校验与解锁，不查密码与部门关联） -->
+    <!-- 按用户名轻量查询账号标识（登录和锁定管理共用，不查密码与部门关联） -->
     <select id="findBasicByUsername" resultType="vip.eladmin.system.model.entity.User">
         select user_id as id, username from sys_user
         where username = #{username}
@@ -154,10 +154,19 @@
         </foreach>
     </select>
 
-    <!-- 批量重置指定用户的加密密码 -->
-    <update id="resetPwd">
+    <!-- 会话键区分用户名大小写，提交后下线所用的规范名必须与更新时完全一致。 -->
+    <sql id="Update_Password_By_Account">
         update sys_user set password = #{password}, pwd_reset_time = #{resetTime}
-        where user_id = #{id}
+        where user_id = #{account.id} and username = cast(#{account.username} as binary)
+    </sql>
+
+    <update id="updatePass">
+        <include refid="Update_Password_By_Account"/>
+        and enabled = 1 and password = cast(#{account.password} as binary)
+    </update>
+
+    <update id="resetPwd">
+        <include refid="Update_Password_By_Account"/>
     </update>
 
     <!-- 统计持有指定角色编码且处于启用状态的用户数量 -->

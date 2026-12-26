@@ -104,19 +104,12 @@ public class AuthLoginSecurityService {
         return "登录密码错误，当前来源还可尝试 " + (maxFailCount - failCount) + " 次";
     }
 
-    public void clearLoginFailure(String username, String sourceIp) {
-        if (StringUtils.isBlank(username)) {
-            return;
-        }
-        redisUtils.del(sourceFailKey(username, sourceIp), sourceLockKey(username, sourceIp));
-    }
-
-    private String sourceFailKey(String username, String sourceIp) {
+    static String sourceFailKey(String username, String sourceIp) {
         return CacheKey.LOGIN_SOURCE_FAIL_COUNT + DigestUtil.sha256Hex(normalizeUsername(username))
                 + ":" + normalizeSourceIp(sourceIp);
     }
 
-    private String sourceLockKey(String username, String sourceIp) {
+    static String sourceLockKey(String username, String sourceIp) {
         return CacheKey.LOGIN_SOURCE_LOCK + DigestUtil.sha256Hex(normalizeUsername(username))
                 + ":" + normalizeSourceIp(sourceIp);
     }

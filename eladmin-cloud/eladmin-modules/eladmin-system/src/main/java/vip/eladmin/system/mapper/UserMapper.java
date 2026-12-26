@@ -106,7 +106,7 @@ public interface UserMapper extends BaseMapper<User> {
     User lockAvatarForUpdate(@Param("userId") Long userId);
 
     /**
-     * 按用户名轻量查询账号 ID 与规范用户名（仅用于锁定校验与解锁）
+     * 按用户名轻量查询账号 ID 与规范用户名（登录和锁定管理共用）
      *
      * @param username 用户名
      * @return 仅包含 id 与 username 的用户对象
@@ -129,15 +129,8 @@ public interface UserMapper extends BaseMapper<User> {
      */
     User findByPhone(@Param("phone") String phone);
 
-    /**
-     * 更新用户密码及密码修改时间
-     *
-     * @param username              用户名
-     * @param password              加密后的新密码
-     * @param lastPasswordResetTime 密码修改时间
-     */
-    @Select("update sys_user set password = #{password} , pwd_reset_time = #{lastPasswordResetTime} where username = #{username}")
-    void updatePass(@Param("username") String username, @Param("password") String password, @Param("lastPasswordResetTime") Date lastPasswordResetTime);
+    /** 仅在账号和旧密码仍匹配时更新，防止覆盖并发修改或重置后的密码。 */
+    int updatePass(@Param("account") User account, @Param("password") String password, @Param("resetTime") Date resetTime);
 
     /**
      * 更新用户绑定邮箱
@@ -189,14 +182,14 @@ public interface UserMapper extends BaseMapper<User> {
     int countByRoles(@Param("roleIds") Set<Long> roleIds);
 
     /**
-     * 按用户 ID 重置密码并更新密码修改时间
+     * 按账号快照重置密码并更新密码修改时间
      *
-     * @param id        用户 ID
+     * @param account   用户 ID 和规范用户名
      * @param password  加密后的新密码
      * @param resetTime 重置时间
      * @return 受影响行数
      */
-    int resetPwd(@Param("id") Long id, @Param("password") String password, @Param("resetTime") Date resetTime);
+    int resetPwd(@Param("account") User account, @Param("password") String password, @Param("resetTime") Date resetTime);
 
     /**
      * 统计持有指定角色编码且处于启用状态的用户数量（用于禁止禁用或移除最后一个超级管理员）
