@@ -116,3 +116,7 @@ Nginx 和 Vite 只需将 `/api/` 转发到网关，并支持 WebSocket 升级。
 - 已有 Quartz 库需要统一表名大小写时，先停止调度节点并备份数据库，再执行 [Quartz 升级脚本](sql/upgrade/20261225_统一Quartz集群表名大小写.sql)，确认表名与 `tablePrefix` 的 `QRTZ_` 前缀一致后再启动。
 - 验证跨服务调度时，在任务管理中填写 Bean 名称 `remoteServiceTask`、方法名 `pingSystem`，参数留空。新增回调需在 `QuartzTasksConfig` 注册，任务参数不能指定任意服务地址。
 - 代码生成器默认使用目标模块 `eladmin-modules/eladmin-system` 和基础包名 `vip.eladmin.system`。生成器去掉模块名中的 `eladmin-` 前缀后生成接口路径，例如 `eladmin-system` 对应 `/api/system/`。新增业务模块时，请同步配置网关路由、组件扫描和 Mapper 扫描。
+
+## 开源许可
+
+ELADMIN Cloud 采用 [Apache License 2.0](LICENSE) 开源。

@@ -116,3 +116,7 @@ For internal HTTP calls, `eladmin.services.connect-timeout-ms` defaults to 3000 
 - If an existing Quartz database needs table names normalized, stop the scheduler instances and back up the database before applying the [Quartz upgrade script](sql/upgrade/20261225_统一Quartz集群表名大小写.sql). Verify that the table names match the `QRTZ_` prefix in `tablePrefix` before restarting.
 - To test cross-service scheduling, create a job with the bean name `remoteServiceTask`, method `pingSystem`, and no arguments. Register new callbacks in `QuartzTasksConfig`. Job arguments cannot specify arbitrary service URLs.
 - The generator defaults to the `eladmin-modules/eladmin-system` module and the `vip.eladmin.system` package. It strips `eladmin-` from the module name to form the route prefix. For example, `eladmin-system` maps to `/api/system/`. When adding a module, configure its gateway route, component scanning, and Mapper scanning.
+
+## License
+
+ELADMIN Cloud is licensed under the [Apache License 2.0](LICENSE).
