@@ -1,0 +1,19 @@
+# Quartz JDBC 分布式集群调度配置（导入 sql/quartz.sql 后通过 active: dev,quartz 激活）
+spring:
+  quartz:
+    job-store-type: jdbc
+    properties:
+      org:
+        quartz:
+          scheduler:
+            instanceName: eladmin-cloud-quartz
+            instanceId: AUTO
+          threadPool:
+            threadCount: 5
+          jobStore:
+            isClustered: true
+            clusterCheckinInterval: 10000
+            driverDelegateClass: org.quartz.impl.jdbcjobstore.StdJDBCDelegate
+            useProperties: false
+            tablePrefix: QRTZ_
+            misfireThreshold: 60000

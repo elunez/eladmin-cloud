@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>vip.eladmin</groupId>
+        <artifactId>eladmin-cloud</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>eladmin-common</artifactId>
+    <packaging>pom</packaging>
+    <name>公共底座模块聚合</name>
+
+    <modules>
+        <module>eladmin-common-core</module>
+        <module>eladmin-common-redis</module>
+        <module>eladmin-common-web</module>
+        <module>eladmin-common-security</module>
+        <module>eladmin-common-mybatis</module>
+        <module>eladmin-common-log</module>
+        <module>eladmin-common-doc</module>
+    </modules>
+</project>

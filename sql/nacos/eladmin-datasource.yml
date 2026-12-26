@@ -1,0 +1,46 @@
+# ===================================================================
+# Nacos 共享数据源配置模板
+# Data ID: eladmin-datasource.yml | Group: DEFAULT_GROUP | 格式: YAML
+# 说明: 仅由连库微服务（eladmin-system / eladmin-storage / eladmin-quartz / eladmin-gen）加载
+#       若后续某个服务拆分为独立数据库，可在其专属 eladmin-{service}.yml 中覆盖 spring.datasource.druid.*
+# ===================================================================
+
+spring:
+  datasource:
+    # Druid 数据库连接池配置
+    druid:
+      # 显式指定数据库方言类型（避免 p6spy 包装 URL 时 Druid StatFilter 识别为 null）
+      db-type: mysql
+      # JDBC 驱动类：开发环境用 P6Spy 打印完整 SQL，生产环境建议改为 com.mysql.cj.jdbc.Driver
+      driverClassName: com.p6spy.engine.spy.P6SpyDriver
+      # 数据库连接串：生产去掉 p6spy: 前缀，即 jdbc:mysql://...
+      url: jdbc:p6spy:mysql://127.0.0.1:3306/eladmin-cloud?serverTimezone=Asia/Shanghai&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true
+      # 数据库登录用户名
+      username: root
+      # 数据库登录密码
+      password: 123456
+      # 初始化时建立的物理连接数
+      initial-size: 5
+      # 连接池最小空闲连接数
+      min-idle: 5
+      # 连接池最大活跃连接数
+      max-active: 30
+      # 获取连接的最大等待超时时间（单位：毫秒）
+      max-wait: 3000
+      # 申请连接时若空闲时间超过间隔则检测连接有效性
+      test-while-idle: true
+      # 连接保活探活 SQL
+      validation-query: SELECT 1
+      stat-view-servlet:
+        # 是否开启 Druid 监控页面（默认关闭；如需开启请同时配置登录账号密码）
+        enabled: false
+
+# MyBatis-Plus 全局配置
+mybatis-plus:
+  # Mapper XML 文件扫描路径
+  mapper-locations: classpath*:/mapper/*.xml
+  configuration:
+    # 关闭 MyBatis 二级缓存，避免分布式多实例脏读
+    cache-enabled: false
+    # 一级缓存作用域（SESSION：同一次 SqlSession 生效）
+    local-cache-scope: SESSION

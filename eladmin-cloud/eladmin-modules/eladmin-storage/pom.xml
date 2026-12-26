@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>vip.eladmin</groupId>
+        <artifactId>eladmin-modules</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>eladmin-storage</artifactId>
+    <name>对象存储微服务（S3/MinIO）</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-common-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-common-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-common-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-common-mybatis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-common-log</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-common-doc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vip.eladmin</groupId>
+            <artifactId>eladmin-api-system</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

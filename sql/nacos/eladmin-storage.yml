@@ -1,0 +1,29 @@
+# ===================================================================
+# Nacos 对象存储服务配置模板
+# Data ID: eladmin-storage.yml | Group: DEFAULT_GROUP | 格式: YAML
+# 说明: 由 eladmin-storage 服务加载，兼容 MinIO / RustFS / 阿里云 OSS / 腾讯云 COS / AWS S3
+#       数据库连接默认继承 eladmin-datasource.yml；若需独立库可在此覆盖 spring.datasource.druid.*
+# ===================================================================
+
+eladmin:
+  s3:
+    # 存储地域标识（本地 MinIO 可填 us-east-1；云对象存储填实际 Region）
+    region: us-east-1
+    # S3 协议服务端点（本地开发对接 docker/docker-compose.yml 中的 MinIO；云上替换为 OSS/COS/S3 Endpoint）
+    endpoint: http://127.0.0.1:9000
+    # 公开资源的外部访问域名（用于拼接头像/图片 URL，留空时自动回退为 endpoint）
+    domain: http://127.0.0.1:9000
+    # 对象存储访问密钥 AccessKey（生产环境必须替换）
+    access-key: eladmin
+    # 对象存储密钥 SecretKey（生产环境必须替换）
+    secret-key: eladmin123
+    # 公开读存储桶名称（存放头像、富文本图片等公开可访问资源）
+    public-bucket: eladmin-public
+    # 私有存储桶名称（存放受保护业务文件，通过预签名链接或流式下载访问）
+    private-bucket: eladmin-private
+    # 是否启用 Path-Style 路径访问（MinIO 设为 true，阿里云 OSS / 腾讯云 COS 通常设为 false）
+    path-style-access: true
+    # 上传文件按日期分目录的格式
+    time-format: yyyy-MM
+    # 私有文件预签名下载链接有效期（单位：秒，默认 300 = 5 分钟）
+    presign-expiration-seconds: 300

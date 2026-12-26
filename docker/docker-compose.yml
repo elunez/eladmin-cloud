@@ -1,0 +1,87 @@
+# ELADMIN Cloud 本地开发基础设施编排（MySQL 8 / Redis / Nacos / MinIO）
+# 使用方式：cd docker && docker compose up -d
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: eladmin-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      TZ: Asia/Shanghai
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ../sql/eladmin-cloud.sql:/docker-entrypoint-initdb.d/01-eladmin-cloud.sql:ro
+      - ../sql/quartz.sql:/docker-entrypoint-initdb.d/02-quartz.sql:ro
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-123456}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: eladmin-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+
+  nacos:
+    image: nacos/nacos-server:v2.5.1
+    container_name: eladmin-nacos
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      TZ: Asia/Shanghai
+      # 生产建议开启鉴权并切换至独立 MySQL 库 eladmin-config
+      NACOS_AUTH_ENABLE: ${NACOS_AUTH_ENABLE:-false}
+    ports:
+      - "${NACOS_PORT:-8848}:8848"
+      - "${NACOS_GRPC_PORT:-9848}:9848"
+    volumes:
+      - nacos_data:/home/nacos/data
+      - nacos_logs:/home/nacos/logs
+
+  minio:
+    image: minio/minio:latest
+    container_name: eladmin-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-eladmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-eladmin123}
+      TZ: Asia/Shanghai
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: eladmin-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-eladmin} ${MINIO_ROOT_PASSWORD:-eladmin123}; do sleep 2; done;
+      mc mb --ignore-existing local/eladmin-public;
+      mc anonymous set download local/eladmin-public;
+      mc mb --ignore-existing local/eladmin-private;
+      exit 0;
+      "
+
+volumes:
+  mysql_data:
+  redis_data:
+  nacos_data:
+  nacos_logs:
+  minio_data:

@@ -1,0 +1,93 @@
+server:
+  port: ${SERVER_PORT:8000}
+
+spring:
+  application:
+    name: eladmin-gateway
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        file-extension: yml
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: false
+          # 对外统一 /api/{service}/**，剥离 /api 后原样转发至下游 /{service}/**
+          default-filters:
+            - StripPrefix=1
+          routes:
+            - id: eladmin-auth
+              uri: lb://eladmin-auth
+              predicates:
+                - Path=/api/auth/**
+            - id: eladmin-system-ws
+              uri: lb:ws://eladmin-system
+              predicates:
+                - Path=/api/system/webSocket/**
+            - id: eladmin-system
+              uri: lb://eladmin-system
+              predicates:
+                - Path=/api/system/**
+            - id: eladmin-storage
+              uri: lb://eladmin-storage
+              predicates:
+                - Path=/api/storage/**
+            - id: eladmin-quartz
+              uri: lb://eladmin-quartz
+              predicates:
+                - Path=/api/quartz/**
+            - id: eladmin-gen
+              uri: lb://eladmin-gen
+              predicates:
+                - Path=/api/gen/**
+  config:
+    import:
+      - nacos:eladmin-common.yml
+      - optional:nacos:eladmin-gateway.yml
+
+eladmin:
+  gateway:
+    trust-forward-headers: ${GATEWAY_TRUST_FORWARD_HEADERS:false}
+    trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:127.0.0.1,::1}
+
+# Knife4j 5.0 网关聚合文档（生产环境建议关闭）
+knife4j:
+  gateway:
+    enabled: ${SWAGGER_ENABLED:true}
+    strategy: manual
+    routes:
+      - name: 认证授权服务
+        service-name: eladmin-auth
+        url: /api/auth/v3/api-docs
+        context-path: /api
+      - name: 系统核心服务
+        service-name: eladmin-system
+        url: /api/system/v3/api-docs
+        context-path: /api
+      - name: 对象存储服务
+        service-name: eladmin-storage
+        url: /api/storage/v3/api-docs
+        context-path: /api
+      - name: 定时任务服务
+        service-name: eladmin-quartz
+        url: /api/quartz/v3/api-docs
+        context-path: /api
+      - name: 代码生成服务
+        service-name: eladmin-gen
+        url: /api/gen/v3/api-docs
+        context-path: /api

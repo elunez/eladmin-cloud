@@ -1,0 +1,41 @@
+# ===================================================================
+# Nacos 系统核心服务配置模板
+# Data ID: eladmin-system.yml | Group: DEFAULT_GROUP | 格式: YAML
+# 说明: 由 eladmin-system 服务加载；数据库连接默认继承 eladmin-datasource.yml
+#       若需拆分为独立库，可在此处覆盖 spring.datasource.druid.*
+# ===================================================================
+
+spring:
+  # 邮件 SMTP 服务配置（统一托管至 Nacos，基于 spring-boot-starter-mail）
+  mail:
+    # SMTP 服务器地址（如 smtp.qq.com / smtp.163.com / smtp.exmail.qq.com）
+    host: smtp.example.com
+    # SMTP 端口（SSL 通常为 465，STARTTLS 通常为 587）
+    port: 465
+    # SMTP 登录账号（一般为完整发件邮箱地址）
+    username: noreply@example.com
+    # SMTP 密码或邮箱授权码（生产环境请填写真实授权码）
+    password: ""
+    # 邮件内容默认字符编码
+    default-encoding: UTF-8
+    properties:
+      # 是否开启 SMTP 身份认证
+      mail.smtp.auth: true
+      # 是否开启 SSL 加密连接（使用 465 端口时设为 true；若改用 587 STARTTLS 可改配 mail.smtp.starttls.enable: true）
+      mail.smtp.ssl.enable: true
+
+eladmin:
+  # 邮件发件人展示信息
+  mail:
+    # 默认发件人邮箱地址（留空时自动回退使用 spring.mail.username）
+    from: noreply@example.com
+    # 发件人显示名称
+    from-name: ELADMIN Cloud
+
+# 邮箱验证码与重置密码验证码有效期（单位：秒，默认 300 = 5 分钟）
+code:
+  expiration: 300
+
+# 仅认证与用户服务需要解密前端密码，正式环境请配置对应前端公钥。
+rsa:
+  private-key: ${RSA_PRIVATE_KEY:}

@@ -1,0 +1,31 @@
+# Maven & Java
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+application.pid
+
+# IDE
+.idea/
+.openidea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# Frontend
+eladmin-web/node_modules/
+eladmin-web/dist/
+eladmin-web/.env.local
+eladmin-web/.env.*.local
+
+# OS & Misc
+.DS_Store
+Thumbs.db
+*~
