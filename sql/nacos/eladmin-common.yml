@@ -1,58 +1,42 @@
-# ===================================================================
-# Nacos 共享基础配置模板
-# Data ID: eladmin-common.yml | Group: DEFAULT_GROUP | 格式: YAML
-# 说明: 全部 6 个微服务启动时通过 spring.config.import: nacos:eladmin-common.yml 加载
-# ===================================================================
+# 共享基础配置（全部微服务加载）
 
 spring:
   data:
-    # Redis 缓存与在线会话配置（同时供 Spring Data Redis 与 Redisson 使用）
     redis:
       repositories:
-        # 关闭 Spring Data Redis 仓库自动扫描，避免多余初始化开销
         enabled: false
-      # Redis 逻辑库索引（0-15）
       database: 1
-      # Redis 服务地址
       host: 127.0.0.1
-      # Redis 服务端口
       port: 6379
-      # Redis 访问密码，无密码时留空
       password: ""
-      # Redis 连接与读取超时时间
       timeout: 5000ms
 
-# JWT 令牌与在线会话配置（Gateway / Auth / 各资源服务必须保持一致）
+# Redisson 分布式锁默认关闭；需要时在对应服务配置中设为 true 按需开启
+redisson:
+  enabled: false
+
+# JWT 与在线会话配置（时间单位均为毫秒）
 jwt:
-  # 请求头中携带令牌的 Header 名称
   header: Authorization
-  # 令牌前缀，系统会自动拼接一个尾随空格（即 "Bearer "）
   token-start-with: Bearer
-  # HS512 签名密钥：生产环境必须替换为至少 64 字节随机串的 Base64 编码（openssl rand -base64 64）
+  # 生产环境替换为至少 64 字节随机串的 Base64（openssl rand -base64 64）
   base64-secret: ${JWT_BASE64_SECRET:}
-  # 令牌有效期（单位：毫秒，默认 14400000 = 4 小时）
   token-validity-in-seconds: 14400000
-  # 在线用户会话 Redis 键前缀
   online-key: "online_token:"
-  # 登录图形验证码 Redis 键前缀
   code-key: "captcha_code:"
-  # 令牌续期检测阈值（单位：毫秒，默认 1800000 = 30 分钟；剩余时间低于此值时触发续期）
   detect: 1800000
-  # 单次续期延长时间（单位：毫秒，默认 3600000 = 1 小时）
   renew: 3600000
 
 eladmin:
   services:
-    # 内部 HTTP 调用超时（毫秒）
     connect-timeout-ms: 3000
     read-timeout-ms: 15000
-  # 网关与服务间内部调用安全配置
   security:
-    # 网关及服务间 @InnerAuth 内部调用共享密钥（X-Internal-Token），生产环境必须替换为高熵随机串
+    # 生产环境替换为至少 32 位高熵随机串
     internal-secret: ${INTERNAL_AUTH_SECRET:}
-    # 是否允许绕过网关直接携带 Bearer Token 访问下游微服务（本地联调可设为 true，生产建议设为 false）
+    # 是否允许绕过网关直连下游携带 Bearer Token（生产保持 false）
     allow-direct-token: false
 
-# 服务与缓存监控脱敏开关（默认 true：各节点对 IP、非根磁盘挂载路径与 Redis 端口脱敏；内网运维环境可设为 false）
+# 监控脱敏（默认 true，隐藏真实 IP、非根磁盘挂载与 Redis 端口；内网可设 false）
 monitor:
   mask-sensitive: true
