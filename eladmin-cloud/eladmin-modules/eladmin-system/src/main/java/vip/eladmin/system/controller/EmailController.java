@@ -36,7 +36,7 @@ public class EmailController {
         return ResponseEntity.ok(systemMailService.getStatus());
     }
 
-    @Log("发送邮件")
+    @Log(value = "发送邮件", excludeParams = {"content"})
     @PostMapping
     @Operation(summary = "发送测试邮件")
     @PreAuthorize("@el.check('email:manage')")
